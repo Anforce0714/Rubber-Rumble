@@ -1,4 +1,6 @@
 // Persistent save data (localStorage with an in-memory fallback)
+import { DEFAULT_ABILITY, isAbilityUnlocked, isValidAbility } from './abilities.js';
+import { DAILY_BONUS_GOLD, dateKey, generateObjectives, getTemplate, msUntilReset } from './daily.js';
 import { calculateMatchReward, getLeague } from './economy.js';
 import { getAITier, LEVELS_PER_MODE } from './levels.js';
 import { DEFAULT_SKIN, getSkin, isValidSkin } from './skins.js';
@@ -18,6 +20,8 @@ const DEFAULT_SAVE = {
   ownedSkins: [DEFAULT_SKIN],
   equippedSkin: DEFAULT_SKIN,
   rewardedLevels: { easy: [], hard: [] },  // levels whose first-clear Gold was paid
+  equippedAbility: DEFAULT_ABILITY,
+  daily: null,               // { date, objectives: [...], bonusClaimed }
   tutorialDone: false,
   settings: { screenShake: true, sound: true }
 };
@@ -47,6 +51,24 @@ function cleanLevelList(list) {
   return out.sort((a, b) => a - b);
 }
 
+// Keeps a saved daily-objectives block only if it is well formed
+function cleanDaily(d) {
+  if (!d || typeof d !== "object" || typeof d.date !== "string" || !Array.isArray(d.objectives)) return null;
+
+  const objectives = [];
+  for (const o of d.objectives.slice(0, 3)) {
+    if (!o || !getTemplate(o.id)) return null;
+    const target = Math.floor(Number(o.target));
+    if (!(target >= 1 && target <= 100)) return null;
+    const progress = Math.max(0, Math.min(target, Math.floor(Number(o.progress)) || 0));
+    const reward = Math.max(0, Math.min(10000, Math.floor(Number(o.reward)) || 0));
+    objectives.push({ id: o.id, event: String(getTemplate(o.id).event), target, progress, reward, claimed: !!o.claimed });
+  }
+  if (objectives.length === 0) return null;
+
+  return { date: d.date, objectives, bonusClaimed: !!d.bonusClaimed };
+}
+
 function sanitize(raw) {
   raw = raw && typeof raw === "object" ? raw : {};
 
@@ -64,6 +86,8 @@ function sanitize(raw) {
       easy: cleanLevelList(raw.rewardedLevels && raw.rewardedLevels.easy),
       hard: cleanLevelList(raw.rewardedLevels && raw.rewardedLevels.hard)
     },
+    equippedAbility: isValidAbility(raw.equippedAbility) ? raw.equippedAbility : DEFAULT_ABILITY,
+    daily: cleanDaily(raw.daily),
     tutorialDone: !!raw.tutorialDone,
     settings: {
       screenShake: !(raw.settings && raw.settings.screenShake === false),
@@ -261,6 +285,108 @@ export function equipSkin(id) {
   s.equippedSkin = id;
   save();
   return { ok: true };
+}
+
+// ---------- abilities ----------
+
+export function getEquippedAbilityId() { return load().equippedAbility; }
+
+export function equipAbility(id) {
+  if (!isValidAbility(id)) return { ok: false, reason: "invalid" };
+  const s = load();
+  if (!isAbilityUnlocked(id, s.trophies)) return { ok: false, reason: "locked" };
+  s.equippedAbility = id;
+  save();
+  return { ok: true };
+}
+
+// ---------- daily objectives ----------
+
+let clock = () => new Date();
+
+// Used by tests to fake the date
+export function _setClock(fn) { clock = fn || (() => new Date()); }
+
+// A new day (or no data yet) = a fresh set of objectives
+function ensureDaily() {
+  const s = load();
+  const today = dateKey(clock());
+
+  if (!s.daily || s.daily.date !== today) {
+    s.daily = {
+      date: today,
+      objectives: generateObjectives(today, {
+        easyCompleted: s.easyCompleted,
+        hardModeUnlocked: s.hardModeUnlocked
+      }),
+      bonusClaimed: false
+    };
+    save();
+  }
+  return s.daily;
+}
+
+export function getDaily() {
+  const d = ensureDaily();
+  const allClaimed = d.objectives.every(o => o.claimed);
+  return {
+    date: d.date,
+    objectives: d.objectives.map(o => ({ ...o })),
+    bonusClaimed: d.bonusClaimed,
+    bonusGold: DAILY_BONUS_GOLD,
+    allClaimed,
+    bonusReady: allClaimed && !d.bonusClaimed
+  };
+}
+
+// Number of rewards waiting to be claimed (shown as a badge on the menu)
+export function getDailyClaimableCount() {
+  const d = ensureDaily();
+  let n = d.objectives.filter(o => !o.claimed && o.progress >= o.target).length;
+  if (d.objectives.every(o => o.claimed) && !d.bonusClaimed) n++;
+  return n;
+}
+
+export function getDailyResetMs() { return msUntilReset(clock()); }
+
+// Report something that happened in a match ("win", "match", "shot", ...)
+export function dailyEvent(name, amount = 1) {
+  const d = ensureDaily();
+  let changed = false;
+
+  for (const o of d.objectives) {
+    if (o.event === name && !o.claimed && o.progress < o.target) {
+      o.progress = Math.min(o.target, o.progress + amount);
+      changed = true;
+    }
+  }
+  if (changed) save();
+}
+
+export function claimDailyObjective(index) {
+  const d = ensureDaily();
+  const o = d.objectives[index];
+  if (!o) return { ok: false, reason: "invalid" };
+  if (o.claimed) return { ok: false, reason: "claimed" };
+  if (o.progress < o.target) return { ok: false, reason: "incomplete" };
+
+  o.claimed = true;
+  const s = load();
+  s.gold = Math.min(MAX_CURRENCY, s.gold + o.reward);
+  save();
+  return { ok: true, gold: o.reward };
+}
+
+export function claimDailyBonus() {
+  const d = ensureDaily();
+  if (d.bonusClaimed) return { ok: false, reason: "claimed" };
+  if (!d.objectives.every(o => o.claimed)) return { ok: false, reason: "incomplete" };
+
+  d.bonusClaimed = true;
+  const s = load();
+  s.gold = Math.min(MAX_CURRENCY, s.gold + DAILY_BONUS_GOLD);
+  save();
+  return { ok: true, gold: DAILY_BONUS_GOLD };
 }
 
 // ---------- tutorial ----------

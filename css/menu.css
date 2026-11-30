@@ -483,6 +483,69 @@ a.btn { text-decoration: none; }
 }
 @keyframes tipPulse { 50% { transform: translateX(-50%) translateY(-5px); } }
 
+/* =====================================================
+   Daily objectives, abilities, obstacles UI
+   ===================================================== */
+
+.btn-daily { background: linear-gradient(180deg, #a77bff, #7a4fd6); box-shadow: inset 0 2px 0 rgba(255,255,255,0.35), 0 5px 0 #4d2f94, 0 12px 22px rgba(0,0,0,0.35); position: relative; }
+.btn-daily:hover { box-shadow: inset 0 2px 0 rgba(255,255,255,0.35), 0 8px 0 #4d2f94, 0 16px 26px rgba(0,0,0,0.35); }
+.menu-row .btn-shop, .menu-row .btn-daily { font-size: 15px; padding: 15px 8px; }
+.badge-dot {
+  position: absolute; top: -6px; right: -6px; min-width: 24px; height: 24px; padding: 0 6px;
+  border-radius: 12px; background: #ff4d4f; color: #fff; font-size: 13px; line-height: 24px; text-align: center;
+  border: 2px solid #11151d; animation: pulse 1.2s ease-in-out infinite; text-shadow: none;
+}
+
+.daily-reset { margin: 0 0 14px; text-align: center; color: var(--text-dim); font-size: 13px; }
+.daily-list { display: grid; gap: 12px; }
+.daily-item {
+  display: grid; grid-template-columns: 1fr auto; gap: 8px 14px; align-items: center;
+  padding: 14px 16px; border-radius: 16px; background: rgba(0,0,0,0.25); border: 2px solid transparent;
+}
+.daily-item.ready { border-color: var(--gold); box-shadow: 0 0 18px rgba(245,198,93,0.25); }
+.daily-item.claimed { opacity: 0.55; }
+.daily-text { font-weight: bold; font-size: 15px; }
+.daily-sub { display: flex; align-items: center; gap: 10px; grid-column: 1; font-size: 12px; color: var(--text-dim); }
+.daily-sub .bar { height: 9px; }
+.daily-reward { color: var(--gold); font-weight: bold; }
+.daily-item .btn-small { grid-column: 2; grid-row: 1 / span 2; min-width: 96px; font-size: 13px; }
+.daily-bonus { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 14px 16px; border-radius: 16px; background: rgba(245,198,93,0.08); border: 1px dashed rgba(245,198,93,0.5); }
+.daily-bonus strong { display: block; }
+.daily-bonus span { color: var(--text-dim); font-size: 12px; }
+
+/* abilities (shop) */
+.shop-sub { margin: 22px 0 4px; text-align: center; color: var(--gold); letter-spacing: 2px; }
+.ability-hint { margin: 0 0 12px; }
+.ability-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.ability-card {
+  display: flex; flex-direction: column; gap: 6px; align-items: flex-start; text-align: left; padding: 14px; border-radius: 16px; color: #fff; font-weight: normal;
+  background: rgba(0,0,0,0.28); border: 2px solid transparent; transition: transform 0.12s, border-color 0.12s;
+}
+.ability-card:hover { transform: translateY(-3px); }
+.ability-card .a-icon { font-size: 28px; }
+.ability-card .a-name { font-weight: bold; font-size: 15px; }
+.ability-card .a-desc { font-size: 12px; color: var(--text-dim); line-height: 1.4; }
+.ability-card .a-status { margin-top: auto; font-size: 12px; font-weight: bold; color: var(--text-dim); }
+.ability-card.equipped { border-color: #40cf82; }
+.ability-card.equipped .a-status { color: #40cf82; }
+.ability-card.locked { opacity: 0.6; }
+
+/* battle: ability button */
+.btn-ability {
+  padding: 12px; border-radius: 9px; color: #fff; user-select: none;
+  background: linear-gradient(180deg, #6e5bd6, #4b3bb0); box-shadow: 0 4px 0 #2f2480;
+  transition: transform 0.12s, box-shadow 0.12s, filter 0.12s;
+}
+.btn-ability:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #2f2480; }
+.btn-ability.armed { animation: chargePulse 0.4s infinite alternate; box-shadow: 0 0 18px rgba(140, 229, 255, 0.85), 0 4px 0 #2f2480; background: linear-gradient(180deg, #3aa8d8, #2477a8); }
+.btn-ability:disabled { box-shadow: none; }
+
+@media (max-width: 700px) {
+  .ability-grid { grid-template-columns: 1fr 1fr; }
+  .daily-item { grid-template-columns: 1fr; }
+  .daily-item .btn-small { grid-column: 1; grid-row: auto; width: 100%; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

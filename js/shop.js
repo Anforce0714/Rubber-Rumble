@@ -1,8 +1,10 @@
 // Eraser shop: preview, buy, equip
+import { ABILITIES, isAbilityUnlocked } from './abilities.js';
 import { sfx } from './audio.js';
+import { LEAGUES } from './economy.js';
 import { applySkinVars, getSkin, SKINS } from './skins.js';
 import {
-  buySkin, equipSkin, getEquippedSkinId, getGold, isSkinOwned
+  buySkin, equipAbility, equipSkin, getEquippedAbilityId, getEquippedSkinId, getGold, getTrophies, isSkinOwned
 } from './storage.js';
 
 const $ = id => document.getElementById(id);
@@ -52,7 +54,45 @@ function makeCard(skin, equippedId, gold) {
   return card;
 }
 
+// Abilities: equip one to bring into battles (unlocked by trophies)
+function renderAbilities() {
+  const grid = $("abilityGrid");
+  const trophies = getTrophies();
+  const equipped = getEquippedAbilityId();
+  grid.textContent = "";
+
+  ABILITIES.forEach(a => {
+    const unlocked = isAbilityUnlocked(a.id, trophies);
+    const card = document.createElement("button");
+    card.className = "ability-card " + (a.id === equipped && unlocked ? "equipped" : unlocked ? "owned" : "locked");
+    card.dataset.ability = a.id;
+
+    const icon = document.createElement("span");
+    icon.className = "a-icon";
+    icon.textContent = a.icon;
+    const name = document.createElement("span");
+    name.className = "a-name";
+    name.textContent = a.name;
+    const desc = document.createElement("span");
+    desc.className = "a-desc";
+    desc.textContent = a.desc;
+    const status = document.createElement("span");
+    status.className = "a-status";
+
+    if (!unlocked) {
+      const league = LEAGUES.slice().reverse().find(l => l.min <= a.trophies);
+      status.textContent = `🔒 ${league.name} · ${a.trophies} 🏆`;
+    } else {
+      status.textContent = a.id === equipped ? "✓ EQUIPPED" : "TAP TO EQUIP";
+    }
+
+    card.append(icon, name, desc, status);
+    grid.appendChild(card);
+  });
+}
+
 export function renderShop() {
+  renderAbilities();
   const equippedId = getEquippedSkinId();
   const gold = getGold();
   if (!previewId) previewId = equippedId;
@@ -128,6 +168,24 @@ export function initShop() {
   });
 
   $("shopAction").addEventListener("click", onAction);
+
+  $("abilityGrid").addEventListener("click", event => {
+    const card = event.target.closest(".ability-card");
+    if (!card) return;
+
+    const ability = ABILITIES.find(a => a.id === card.dataset.ability);
+    const r = equipAbility(ability.id);
+
+    if (r.ok) {
+      sfx.click();
+      message(`${ability.name} equipped for your next match.`, "good");
+    } else {
+      const league = LEAGUES.slice().reverse().find(l => l.min <= ability.trophies);
+      sfx.error();
+      message(`${ability.name} unlocks in ${league.name} (${ability.trophies} trophies).`, "bad");
+    }
+    renderShop();
+  });
 }
 
 // Called when the shop screen opens

@@ -28,13 +28,15 @@ const round = n => Math.round(n * 1000) / 1000;
 
 // Difficulty keyframes at d = 0 (Easy 1), 0.4 (Easy 20), 0.5 (Hard 1), 1 (Hard 20)
 const KEY_D = [0, 0.4, 0.5, 1];
+
 const KEYS = {
-  aimError:      [0.147, 0.069, 0.0585, 0.048],
-  powerSkill:    [0.26,  0.715, 0.815,  0.935],
-  powerError:    [6.25,  3.45,  3.2,    2.65],
-  angleError:    [0.575, 0.37,  0.305,  0.23],
-  mistakeChance: [0.26,  0.135, 0.115,  0.095]
-}
+  aimError: [0.135, 0.063, 0.054, 0.044],
+  powerSkill: [0.30, 0.74, 0.835, 0.95],
+  powerError: [5.8, 3.2, 2.95, 2.4],
+  angleError: [0.52, 0.34, 0.28, 0.20],
+  mistakeChance: [0.23, 0.12, 0.10, 0.08],
+  obstacleSkill: [0.25, 0.65, 0.75, 0.97]
+};
 
 function interpolate(d, values) {
   for (let i = 1; i < KEY_D.length; i++) {

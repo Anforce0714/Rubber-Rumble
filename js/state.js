@@ -48,5 +48,8 @@ export const S = {
   matchToken: null,              // unique id of the current match (reward guard)
   shots: { player: 0, ai: 0 },    // shots taken this match
   bestMiss: { player: Infinity, ai: Infinity },  // closest landing to the rival eraser
+  obstacles: [],                  // books and stickers on the table
+  ability: { id: "skylob", armed: false, used: false },
+  freezeAI: false,                // Time Freeze: AI skips its next turn
   settings: { screenShake: true, sound: true }
 };

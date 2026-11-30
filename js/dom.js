@@ -18,3 +18,5 @@ export const retryButton = document.getElementById("retryBtn");
 export const resultRewards = document.getElementById("resultRewards");
 export const playerDot = document.getElementById("playerDot");
 export const aiDot = document.getElementById("aiDot");
+export const tutorialTip = document.getElementById("tutorialTip");
+export const abilityButton = document.getElementById("abilityBtn");

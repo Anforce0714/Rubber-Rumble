@@ -1,13 +1,15 @@
 import { aiTurn } from './ai.js';
 import { H, MAX_ROUNDS, W } from './constants.js';
 import { getLevelConfig, getNextLevel, MODES } from './levels.js';
-import { canvas, instruction, launchButton, levelBadge, nextLevelButton, resultInfo, resultRewards, retryButton, playerDot, aiDot, powerFill, powerText, result, resultText, resultTitle, statusText } from './dom.js';
-import { checkLanding, createEraser, updateFlight } from './physics.js';
+import { canvas, instruction, launchButton, levelBadge, nextLevelButton, resultInfo, resultRewards, retryButton, playerDot, aiDot, abilityButton, powerFill, powerText, result, resultText, resultTitle, statusText } from './dom.js';
+import { checkLanding, createEraser, startFlip, updateFlight } from './physics.js';
 import { draw } from './render.js';
 import { S } from './state.js';
+import { applyAbilityOnLaunch, consumeFreeze, resetAbility, toggleAbility, updateAbilityButton } from './abilitySystem.js';
 import { sfx, setSoundEnabled, startCharge, stopCharge, unlockAudio, updateCharge } from './audio.js';
 import { startTutorial, stopTutorial, tutorialEvent } from './tutorial.js';
-import { getSettings, getEquippedSkin, recordMatch } from './storage.js';
+import { dailyEvent, getSettings, getEquippedSkin, recordMatch } from './storage.js';
+import { generateObstacles } from './obstacles.js';
 import { getAISkin } from './skins.js';
 import { getRandomSpawn } from './spawn.js';
 import { addFloatText, chargeEffect, createDust, createShockwave, createSparks, createVictoryParticles, flash, initMotes, screenShake, updateVFX } from './vfx.js';
@@ -46,6 +48,9 @@ export function resetGame() {
   S.ai.light = aiSkin.light;
   S.ai.dark = aiSkin.dark;
 
+  // Random books and stickers (none on the first levels)
+  S.obstacles = S.mode ? generateObstacles(S.mode, S.level, spawn) : [];
+
   playerDot.style.background = playerSkin.main;
   aiDot.style.background = aiSkin.main;
 
@@ -82,6 +87,7 @@ export function resetGame() {
   statusText.textContent = "Player's Turn: Choose Direction";
   instruction.textContent = "Click the table to choose launch direction";
 
+  resetAbility();
   updatePower();
   draw();
 }
@@ -113,13 +119,26 @@ export function launch(eraser, angle, strength, targetAngle = angle) {
   S.shots[eraser.side]++;
 
   sfx.launch(strength);
-  if (eraser.side === "player") tutorialEvent("shoot");
+  if (eraser.side === "player") {
+    tutorialEvent("shoot");
+    dailyEvent("shot");
+  }
 
   const speed = 2.5 + strength * 0.085;
 
   eraser.vx = Math.cos(angle) * speed;
   eraser.vy = Math.sin(angle) * speed;
   eraser.vz = 2.5 + strength * 0.075;
+
+  // Per-flight state for obstacles and abilities
+  eraser.bounces = 0;
+  eraser.stickerHit = false;
+  eraser.padUsed = false;
+  eraser.sliding = false;
+  eraser.homing = false;
+  eraser.ignoreObstacles = false;
+  applyAbilityOnLaunch(eraser);
+  startFlip(eraser);      // visual somersault (after Sky Lob changes the arc)
 
   eraser.angle = targetAngle;
   eraser.airborne = true;
@@ -144,9 +163,27 @@ export function launch(eraser, angle, strength, targetAngle = angle) {
   instruction.textContent = "Eraser is in flight...";
 
   launchButton.disabled = true;
+  updateAbilityButton();
 }
 
 // Game over
+// Daily objectives: report what happened in this match
+function trackDaily(side, options) {
+  if (!S.mode) return;
+
+  dailyEvent("match");
+
+  if (side === "player") {
+    dailyEvent("win");
+    if (S.mode === "hard") dailyEvent("hardWin");
+
+    if (!options.timeUp) {
+      if (S.shots.player === 1) dailyEvent("oneShot");
+      if ((S.player.bounces || 0) > 0) dailyEvent("bank");
+    }
+  }
+}
+
 // Fill the reward chips on the result screen
 function showRewards(r) {
   resultRewards.textContent = "";
@@ -232,6 +269,8 @@ export function endGame(side, options = {}) {
   // Trophies, Gold and progress: granted once per match (token guard in storage)
   const matchResult = S.mode ? recordMatch(S.matchToken, S.mode, S.level, side === "player") : null;
   showRewards(matchResult);
+  trackDaily(side, options);
+  updateAbilityButton();
 
   if (side === "player") {
     resultTitle.textContent = "🏆 VICTORY!";
@@ -276,6 +315,17 @@ export function nextTurn() {
   if (S.gameOver) return;
 
   if (S.turn === "player") {
+    // Time Freeze: the AI skips this turn and the player shoots again
+    if (consumeFreeze()) {
+      addFloatText(S.ai.x, S.ai.y - 60, "❄️ FROZEN!", "#8ce5ff", 26);
+      flash("#8ce5ff", 0.35);
+      statusText.textContent = "AI is frozen! Shoot again";
+      instruction.textContent = "Click the table to choose launch direction";
+      launchButton.disabled = false;
+      updateAbilityButton();
+      return;
+    }
+
     S.turn = "ai";
     statusText.textContent = "AI is aiming at you...";
     instruction.textContent = "AI is preparing an attack";
@@ -286,6 +336,8 @@ export function nextTurn() {
     instruction.textContent = "Click the table to choose launch direction";
     launchButton.disabled = false;
   }
+
+  updateAbilityButton();
 }
 
 // Main loop
@@ -332,6 +384,7 @@ export function gameLoop(timestamp) {
 // Resolve a landing: win check, otherwise MISS and next turn
 export function handleLanding(e) {
   sfx.land();
+  if (e.side === "player" && e.stickerHit) dailyEvent("sticker");
 
   const success = checkLanding(e);
 
@@ -414,6 +467,7 @@ export function setupInput() {
   launchButton.addEventListener("pointercancel", releasePower);
   window.addEventListener("pointerup", releasePower);
 
+  abilityButton.addEventListener("click", toggleAbility);
   document.getElementById("restart").addEventListener("click", resetGame);
 }
 

@@ -141,5 +141,14 @@ export const sfx = {
     tone(1319, 0.2, { type: "square", vol: 0.12, delay: 0.08 });
   },
 
+  bounce() { tone(190, 0.1, { type: "triangle", vol: 0.25, slideTo: 110 }); },
+
+  boing() { tone(260, 0.28, { type: "sine", vol: 0.3, slideTo: 720 }); },
+
+  ability() {
+    tone(520, 0.15, { type: "triangle", vol: 0.2, slideTo: 1040 });
+    tone(1040, 0.2, { type: "sine", vol: 0.16, delay: 0.12 });
+  },
+
   error() { tone(150, 0.2, { type: "sawtooth", vol: 0.18, slideTo: 100 }); }
 };

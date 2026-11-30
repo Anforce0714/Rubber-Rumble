@@ -1,6 +1,7 @@
 // Menus: main menu, mode select, level select, how-to-play, settings, result buttons
 import { setSoundEnabled, sfx } from './audio.js';
 import { FEEDBACK_URL } from './constants.js';
+import { describeObjective } from './daily.js';
 import { getLeague } from './economy.js';
 import { startBattle, stopBattle } from './game.js';
 import { getNextLevel, LEVELS_PER_MODE, MODES } from './levels.js';
@@ -8,13 +9,14 @@ import { initShop, openShop } from './shop.js';
 import { applySkinVars } from './skins.js';
 import { S } from './state.js';
 import {
-  getCompleted, getEquippedSkin, getGold, getSettings, getTrophies, getUnlockedLevel, isHardModeUnlocked,
+  claimDailyBonus, claimDailyObjective, getCompleted, getDaily, getDailyClaimableCount, getDailyResetMs, getEquippedSkin, getGold, getTrophies, getUnlockedLevel, isHardModeUnlocked,
   isLevelCompleted, isLevelUnlocked, isModeUnlocked, resetProgress, resetTutorial, setSetting
 } from './storage.js';
 
 const $ = id => document.getElementById(id);
 
-const SCREENS = ["menu", "modes", "levels", "how", "shop", "settings", "battle"];
+const SCREENS = ["menu", "modes", "levels", "how", "shop", "daily", "settings", "battle"];
+let dailyTimer = null;
 
 let levelsMode = "easy";      // mode shown on the level screen
 let levelsFrom = "modes";     // where the level screen's Back button goes
@@ -37,12 +39,20 @@ function renderHome() {
     : "Top league reached!";
 
   $("homeGold").textContent = getGold();
+
+  const claimable = getDailyClaimableCount();
+  $("dailyBadge").textContent = claimable;
+  $("dailyBadge").classList.toggle("hidden", claimable === 0);
   $("homeEraserName").textContent = skin.name;
   applySkinVars($("homeEraser"), skin);
 }
 
 export function showScreen(name) {
   if (name === "menu") renderHome();
+  if (name !== "daily" && dailyTimer) {
+    clearInterval(dailyTimer);
+    dailyTimer = null;
+  }
   SCREENS.forEach(id => {
     const el = $(id === "battle" ? "battle" : "screen-" + id);
     el.classList.toggle("hidden", id !== name);
@@ -53,6 +63,69 @@ function nudge(el) {
   el.classList.remove("shake");
   void el.offsetWidth; // restart animation
   el.classList.add("shake");
+}
+
+// ---------- daily objectives ----------
+
+function formatCountdown(ms) {
+  const totalMinutes = Math.max(0, Math.ceil(ms / 60000));
+  const h = Math.floor(totalMinutes / 60);
+  const min = totalMinutes % 60;
+  return `${h}h ${String(min).padStart(2, "0")}m`;
+}
+
+function renderDaily() {
+  const daily = getDaily();
+  const list = $("dailyList");
+  list.textContent = "";
+
+  daily.objectives.forEach((o, index) => {
+    const done = o.progress >= o.target;
+    const row = document.createElement("div");
+    row.className = "daily-item" + (o.claimed ? " claimed" : done ? " ready" : "");
+
+    const text = document.createElement("div");
+    text.className = "daily-text";
+    text.textContent = describeObjective(o);
+
+    const sub = document.createElement("div");
+    sub.className = "daily-sub";
+    const bar = document.createElement("span");
+    bar.className = "bar";
+    const fill = document.createElement("span");
+    fill.className = "bar-fill";
+    fill.style.width = (o.progress / o.target * 100) + "%";
+    bar.appendChild(fill);
+    const count = document.createElement("span");
+    count.textContent = `${o.progress} / ${o.target}`;
+    const reward = document.createElement("span");
+    reward.className = "daily-reward";
+    reward.textContent = `+${o.reward} 🪙`;
+    sub.append(bar, count, reward);
+
+    const btn = document.createElement("button");
+    btn.className = "btn btn-small " + (done && !o.claimed ? "btn-gold" : "btn-dark");
+    btn.dataset.claim = index;
+    btn.disabled = !done || o.claimed;
+    btn.textContent = o.claimed ? "CLAIMED ✓" : done ? "CLAIM" : "IN PROGRESS";
+
+    row.append(text, sub, btn);
+    list.appendChild(row);
+  });
+
+  const bonus = $("claimBonus");
+  bonus.disabled = !daily.bonusReady;
+  bonus.textContent = daily.bonusClaimed ? "CLAIMED ✓" : `+${daily.bonusGold} 🪙`;
+  bonus.classList.toggle("btn-gold", daily.bonusReady);
+
+  $("dailyReset").textContent = `New objectives in ${formatCountdown(getDailyResetMs())}`;
+}
+
+function openDaily() {
+  $("dailyMessage").textContent = "";
+  renderDaily();
+  showScreen("daily");
+  dailyTimer = setInterval(renderDaily, 30000);
 }
 
 // ---------- mode selection ----------
@@ -179,6 +252,7 @@ export function initMenu() {
       case "play": openModes(); break;
       case "levels": openLevels("easy", "menu"); break;
       case "shop": openShop(); showScreen("shop"); break;
+      case "daily": openDaily(); break;
       case "how": showScreen("how"); break;
       case "settings": renderSettings(); showScreen("settings"); break;
       case "back-menu": showScreen("menu"); break;
@@ -226,6 +300,28 @@ export function initMenu() {
   $("nextLevel").addEventListener("click", () => {
     const next = getNextLevel(S.mode, S.level);
     if (next) startLevel(next.mode, next.level);
+  });
+
+  // Daily objectives: claim buttons
+  $("dailyList").addEventListener("click", event => {
+    const btn = event.target.closest("[data-claim]");
+    if (!btn || btn.disabled) return;
+
+    const r = claimDailyObjective(Number(btn.dataset.claim));
+    if (r.ok) {
+      sfx.coin();
+      $("dailyMessage").textContent = `+${r.gold} Gold claimed!`;
+    }
+    renderDaily();
+  });
+
+  $("claimBonus").addEventListener("click", () => {
+    const r = claimDailyBonus();
+    if (r.ok) {
+      sfx.coin();
+      $("dailyMessage").textContent = `Daily bonus: +${r.gold} Gold!`;
+    }
+    renderDaily();
   });
 
   // Button click sound (not the shoot button: it fires on release)
